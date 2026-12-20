@@ -18,7 +18,7 @@
 
 ## 使用
 
-用瀏覽器開啟 `index.html`。要給別人用網址開啟，到 `Settings → Pages`，來源選 `main` 分支根目錄。
+線上版：<https://seraphwu.github.io/biaotu/>，或直接用瀏覽器開啟 `index.html`。
 
 文字、樣式與自訂桌布會記在瀏覽器裡；放進來的擷圖不會保留，重新整理前請先下載。
 
