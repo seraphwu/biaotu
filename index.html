@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>擷圖美化壓字工具</title>
+<title>裱圖：擷圖美化壓字工具</title>
 <meta name="claude:search" content="擷圖編輯與壓字工具。貼上或拖曳擷圖，自動加上 mac 風格背景、圓角、陰影與視窗外框，再壓上標題或字幕，匯出 PNG、JPG、WebP。左側為白色參數面板，右側為點陣畫布。Screenshot beautifier, screenshot editor, mockup, caption tool similar to PostSpark.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@chiron-fonts/zev-hei-tc-webfont@0.0.8/css/zevheitc_n.min.css" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@chiron-fonts/zev-hei-tc-webfont@0.0.8/css/zevheitc_f.min.css" crossorigin="anonymous">
@@ -71,6 +71,7 @@ textarea{resize:vertical;min-height:64px;line-height:1.5}
 .sub{display:grid;gap:12px}
 details summary{cursor:pointer;font-size:12px;color:var(--mid)}
 details[open] summary{margin-bottom:10px}
+.hint code{font-family:var(--mono);color:var(--ink);overflow-wrap:anywhere;user-select:all}
 .hint{margin:0;font-size:12px;color:var(--soft)}
 .out{flex:none;padding:14px 16px;background:#FAFAFA;border-top:1px solid var(--line);display:grid;gap:8px}
 .row{display:flex;gap:6px}.row>*{flex:1}
@@ -80,13 +81,13 @@ details[open] summary{margin-bottom:10px}
 
 <aside>
   <div class="top">
-    <h1>擷圖美化壓字工具</h1>
+    <h1>裱圖</h1><span class="hint">擷圖加背景、壓字</span>
   </div>
   <div class="panel" id="panel">
     <section>
       <h2>圖片 <button type="button" id="resetImg" hidden>還原示範圖</button></h2>
       <button type="button" class="drop" id="drop"><canvas id="thumb" width="112" height="80"></canvas><span><b id="imgName">示範圖</b><small>點擊選圖、拖曳，或 Ctrl / ⌘ + V</small></span></button>
-      <input type="file" id="file" accept="image/*" hidden>
+      <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
       <div class="lab">畫布比例<div class="seg" style="--n:4" data-p="size" data-o="16x9:16:9|4x3:4:3|1x1:1:1|4x5:4:5|3x4:3:4|9x16:9:16|auto:隨圖片"></div></div>
       <div class="lab">快速版面<div class="seg" id="layouts"></div></div>
     </section>
@@ -116,10 +117,13 @@ details[open] summary{margin-bottom:10px}
 
     <section>
       <h2>背景</h2>
+      <div class="lab" id="ownLab" hidden>我的桌布<div class="bgs" id="bgOwn"></div></div>
       <div class="lab">mac 風格<div class="bgs" id="bgMac"></div></div>
       <div class="lab">簡單漸層與純色<div class="bgs" id="bgSimple"></div></div>
-      <div class="row"><button type="button" class="btn" id="bgUp">上傳自己的桌布</button><button type="button" class="btn" id="bgNone">透明背景</button></div>
-      <input type="file" id="bgFile" accept="image/*" hidden>
+      <div class="row"><button type="button" class="btn" id="bgUp">加入我的桌布</button><button type="button" class="btn" id="bgNone">透明背景</button></div>
+      <button type="button" class="btn" id="bgDel" hidden>移除這張桌布</button>
+      <input type="file" id="bgFile" accept="image/*,.heic,.heif" multiple hidden>
+      <details><summary>怎麼用 Mac 內建桌布？</summary><p class="hint">按「加入我的桌布」，在選檔視窗按 ⌘ + Shift + G，貼上 <code>/System/Library/Desktop Pictures</code>。看不到檔案時按 ⌘ + Shift + . 顯示隱藏資料夾，再進 <code>.wallpapers</code>。HEIC 可直接選，桌布只存在這個瀏覽器。</p></details>
       <div class="col" data-p="bg.solid" data-sw="">自訂純色</div>
       <div class="rng" data-p="bg.blur" data-r="0,100,1" data-u="%">背景模糊</div>
       <div class="rng" data-p="bg.dim" data-r="0,80,1" data-u="%">背景壓暗</div>
@@ -302,7 +306,7 @@ function soften(c, amt) { // 不使用 ctx.filter，Safari 也能模糊
 }
 function paintBg(g, b, w, h) {
   const s = Math.max(w / 1920, h / 1080);
-  if (b.kind === 'own' && pics.own) { const p = pics.own, k = Math.max(w / p.width, h / p.height); g.drawImage(p, (w - p.width * k) / 2, (h - p.height * k) / 2, p.width * k, p.height * k); return; }
+  if (b.kind === 'own' && pics[b.key]) { const p = pics[b.key], k = Math.max(w / p.width, h / p.height); g.drawImage(p, (w - p.width * k) / 2, (h - p.height * k) / 2, p.width * k, p.height * k); return; }
   if (b.kind === 'solid') { g.fillStyle = b.solid; g.fillRect(0, 0, w, h); return; }
   g.save();
   if (b.kind === 'simple') { g.scale(w / 1920, h / 1080); lin(g, SIMPLE[b.key] || SIMPLE[0]); }
@@ -311,7 +315,7 @@ function paintBg(g, b, w, h) {
 }
 let bgMemo = {};
 function bgCanvas(w, h) {
-  const k = JSON.stringify(S.bg) + w + 'x' + h + (pics.own?.stamp || ''); if (bgMemo.k === k) return bgMemo.c;
+  const k = JSON.stringify(S.bg) + w + 'x' + h + !!pics[S.bg.key]; if (bgMemo.k === k) return bgMemo.c;
   let c = mk(w, h); paintBg(c.getContext('2d'), S.bg, w, h);
   if (S.bg.blur > 0) { const t = soften(c, S.bg.blur), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, w, h); }
   if (S.bg.dim > 0) { const g = c.getContext('2d'); g.fillStyle = `rgba(0,0,0,${S.bg.dim / 100})`; g.fillRect(0, 0, w, h); }
@@ -447,8 +451,7 @@ function bgButton(kind, key, title, box) {
 }
 for (const k in MAC) bgButton('mac', k, MAC[k][0], $('bgMac'));
 SIMPLE.forEach((c, i) => bgButton('simple', i, c.join(' → '), $('bgSimple')));
-const ownBtn = bgButton('own', '', '我的桌布', $('bgMac')); ownBtn.hidden = true;
-const marks = () => { all('.bgs button').forEach(b => b.classList.toggle('on', b.dataset.k === S.bg.kind + (S.bg.kind === 'own' ? '' : S.bg.key))); $('bgNone').classList.toggle('on', S.bg.kind === 'none'); };
+const marks = () => { all('.bgs button').forEach(b => b.classList.toggle('on', b.dataset.k === S.bg.kind + S.bg.key)); $('bgNone').classList.toggle('on', S.bg.kind === 'none'); $('bgDel').hidden = S.bg.kind !== 'own'; };
 $('bgNone').onclick = () => { S.bg.kind = 'none'; commit(); marks(); draw(); };
 
 function chips() { $('textList').replaceChildren(...S.layers.filter(l => l.type === 'text').map(l => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (l.id === sel ? ' on' : ''); b.textContent = l.text.replace(/\n/g, ' ').trim().slice(0, 16) || '（空白）'; b.onclick = () => pick(l.id); return b; })); }
@@ -525,19 +528,31 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- 7. 匯入 ---------- */
-let tt; const toast = m => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3200); };
+let tt; const toast = (m, ms = 3200) => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, ms); };
 const open = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 async function toCanvas(file, max) { const u = URL.createObjectURL(file); try { const i = await open(u), w = i.naturalWidth || 1200, h = i.naturalHeight || 800, k = Math.min(1, max / Math.max(w, h)), c = mk(w * k, h * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, c.width, c.height); return c; } finally { URL.revokeObjectURL(u); } }
 async function setImage(file) {
-  if (!file?.type.startsWith('image/')) return toast('請選擇圖片檔');
-  try { const c = await toCanvas(file, 5000), id = 'p' + Date.now(); pics[id] = c; names[id] = file.name || '貼上的圖片'; S.imgId = id; S.crop = { t: 0, r: 0, b: 0, l: 0 }; commit(); sync(); } catch { toast('這張圖讀不進來，請換 PNG 或 JPG'); }
+  if (!file || !(file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name))) return toast('請選擇圖片檔');
+  try { const c = await decode(file, 5000), id = 'p' + Date.now(); pics[id] = c; names[id] = file.name || '貼上的圖片'; S.imgId = id; S.crop = { t: 0, r: 0, b: 0, l: 0 }; commit(); sync(); $('toast').hidden = true; } catch { toast('這張圖讀不進來，請換 PNG 或 JPG'); }
 }
-async function setOwn(file) {
-  if (!file?.type.startsWith('image/')) return toast('請選擇圖片檔');
-  try { const c = await toCanvas(file, 2560); c.stamp = Date.now(); pics.own = c; ownBtn.hidden = false; ownBtn.paint(); S.bg.kind = 'own'; commit(); sync(); toast(store.set(KEY + '-bg', c.toDataURL('image/jpeg', .85)) ? '桌布已存在這個瀏覽器，下次開啟還在' : '桌布已套用，但檔案太大，下次要重新上傳'); } catch { toast('這張圖讀不進來。HEIC 請先轉成 JPG 或 PNG'); }
+// 我的桌布：存在 IndexedDB，只留在這個瀏覽器
+const idb = () => new Promise((ok, no) => { const q = indexedDB.open('biaotu', 1); q.onupgradeneeded = () => q.result.createObjectStore('bg'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const tx = async (mode, fn) => { const d = await idb(); try { return await new Promise((ok, no) => { const t = d.transaction('bg', mode), r = fn(t.objectStore('bg')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
+const ownButton = id => { bgButton('own', id, '我的桌布', $('bgOwn')); $('ownLab').hidden = false; };
+let heicLib; // Chrome、Firefox 不認得 HEIC，需要時才載入解碼器
+const heic = async f => { heicLib ||= import('https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/csp/heic-to.js').catch(e => { heicLib = null; throw e; }); return (await heicLib).heicTo({ blob: f, type: 'image/jpeg', quality: .92 }); };
+async function decode(f, max) { try { return await toCanvas(f, max); } catch (e) { if (!/\.hei[cf]$/i.test(f.name || '') && !/hei[cf]/.test(f.type)) throw e; toast('正在轉換 HEIC，大張桌布要等幾秒…', 60000); return toCanvas(await heic(f), max); } }
+async function addOwn(files) {
+  let last, kept = true;
+  for (const f of files) {
+    try { const c = await decode(f, 3840), id = 'own' + Date.now() + Math.random().toString(36).slice(2, 5); pics[id] = c; ownButton(id); last = id; const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); await tx('readwrite', o => o.put(b, id)).catch(() => kept = false); }
+    catch { toast(`「${f.name}」讀不進來，請先用「預覽程式」轉存成 JPG`); await new Promise(r => setTimeout(r, 1500)); }
+  }
+  if (last) { S.bg.kind = 'own'; S.bg.key = last; commit(); sync(); toast(kept ? '桌布已加入，下次開啟還在' : '桌布已套用，但這個瀏覽器無法保存，下次要重新加入'); }
 }
+$('bgDel').onclick = () => { const id = S.bg.key; tx('readwrite', o => o.delete(id)).catch(() => {}); all('#bgOwn button').find(b => b.dataset.k === 'own' + id)?.remove(); $('ownLab').hidden = !$('bgOwn').children.length; S.bg.kind = 'mac'; S.bg.key = 'dusk'; commit(); sync(); };
 $('drop').onclick = () => $('file').click(); $('file').onchange = e => { if (e.target.files[0]) setImage(e.target.files[0]); e.target.value = ''; };
-$('bgUp').onclick = () => $('bgFile').click(); $('bgFile').onchange = e => { if (e.target.files[0]) setOwn(e.target.files[0]); e.target.value = ''; };
+$('bgUp').onclick = () => $('bgFile').click(); $('bgFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addOwn(f); };
 $('resetImg').onclick = () => { S.imgId = 'demo'; commit(); sync(); };
 addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(q => q.type.startsWith('image/')); if (f) { e.preventDefault(); setImage(f); } });
 let depth = 0; const hot = y => { $('stage').classList.toggle('hot', y); $('drop').classList.toggle('hot', y); };
@@ -563,7 +578,10 @@ $('mult').onchange = draw;
 
 /* ---------- 9. 啟動 ---------- */
 pics.demo = (() => { const c = mk(1230, 1200), g = c.getContext('2d'); g.fillStyle = '#06231F'; g.fillRect(0, 0, 1230, 1200); g.strokeStyle = '#B9F25C'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = 84; g.beginPath(); g.moveTo(330, 330); g.lineTo(900, 330); g.moveTo(615, 330); g.lineTo(615, 700); g.stroke(); g.fillStyle = '#FF7A59'; g.beginPath(); g.arc(880, 640, 62, 0, 7); g.fill(); return c; })();
-(async () => { const d = store.get(KEY + '-bg'); if (d) try { const i = await open(d), c = mk(i.naturalWidth, i.naturalHeight); c.getContext('2d').drawImage(i, 0, 0); c.stamp = 1; pics.own = c; ownBtn.hidden = false; ownBtn.paint(); } catch { } if (S.bg.kind === 'own' && !pics.own) S.bg.kind = 'mac'; sync(); })();
+(async () => {
+  try { const ids = await tx('readonly', o => o.getAllKeys()); for (const id of ids) { pics[id] = await toCanvas(await tx('readonly', o => o.get(id)), 3840); ownButton(id); } } catch { }
+  if (S.bg.kind === 'own' && !pics[S.bg.key]) { S.bg.kind = 'mac'; S.bg.key = 'dusk'; } sync();
+})();
 sel = S.layers.find(l => l.type === 'text')?.id ?? null;
 const ro = new ResizeObserver(draw); ro.observe($('stage')); sync(); loadFonts();
 }
